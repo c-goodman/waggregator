@@ -279,18 +279,24 @@ def get_player_stats(user_id: int, day_key: str) -> dict:
 # ---------- History statistics ----------
 
 
-def get_history_stats(days: int | None, all_time: bool = True):
+def get_history_stats(game: str, days: int | None = None):
+    settings = PASTA_DATA[game]
+    score_direction = settings.get("score_direction", "higher")
+
+    order = "ASC" if score_direction == "lower" else "DESC"
+
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
 
-        # Handle None or non-integer days values
-        if not isinstance(days, int):
-            days = 0
-
-        # Use SQLite string concatenation operator (||) to insert the number of days
         history = conn.execute(
-            """
-            WITH daily_rankings AS (
+            f"""
+            WITH filtered_scores AS (
+                SELECT *
+                FROM scores
+                WHERE game = ?
+                  AND (? IS NULL OR created_at >= datetime('now', '-' || ? || ' days'))
+            ),
+            daily_rankings AS (
                 SELECT
                     user_id,
                     username,
@@ -299,10 +305,9 @@ def get_history_stats(days: int | None, all_time: bool = True):
                     raw_score,
                     RANK() OVER (
                         PARTITION BY game, day_key
-                        ORDER BY raw_score DESC
+                        ORDER BY raw_score {order}
                     ) AS daily_rank
-                FROM scores
-                WHERE (? = 1 OR created_at >= datetime('now', '-' || ? || ' days'))
+                FROM filtered_scores
             ),
             player_stats AS (
                 SELECT
@@ -313,9 +318,8 @@ def get_history_stats(days: int | None, all_time: bool = True):
                     AVG(raw_score) AS avg_raw_score,
                     MAX(raw_score) AS max_raw_score,
                     MIN(raw_score) AS min_raw_score
-                FROM scores
-                WHERE (? = 1 OR created_at >= datetime('now', '-' || ? || ' days'))
-                GROUP BY user_id, game
+                FROM filtered_scores
+                GROUP BY user_id, username, game
             ),
             player_wins AS (
                 SELECT
@@ -338,56 +342,46 @@ def get_history_stats(days: int | None, all_time: bool = True):
             LEFT JOIN player_wins pw
                 ON ps.user_id = pw.user_id
                 AND ps.game = pw.game
-            ORDER BY ps.game, ps.avg_raw_score DESC;
+            ORDER BY ps.avg_raw_score {order};
             """,
-            (int(all_time), days, int(all_time), days),
+            (game, days, days),
         ).fetchall()
 
-        return {
-            "history": [dict(row) for row in history],
-        }
+    return {"history": [dict(row) for row in history]}
 
 
-def build_history_message(stats, days: int | None):
+def build_history_message(stats, game: str, days: int | None):
     history = stats.get("history", [])
 
+    title = f"**{game.upper()} Statistics**"
+    period = f"Last {days} days" if days else "All time"
+
     if not history:
-        return "Historical Score Statistics\n\nNo historical scores found."
+        return f"{title}\n{period}\n\nNo historical scores found."
+
+    # Truncate longer usernames to maintain table alignment
+    name_width = max(15, max(len(row["username"]) for row in history))
 
     lines = [
-        f"**Historical Score Statistics**",
-        f"Last {days} days" if days else "All time",
+        title,
+        period,
         "",
+        "```",
+        f"{'Player':<{name_width}} {'Games':>5} {'Wins':>5} "
+        f"{'Average':>10} {'Best':>7} {'Lowest':>7}",
     ]
 
-    games = {}
-
-    for row in history:
-        games.setdefault(row["game"], []).append(row)
-
-    for game, players in games.items():
-        players.sort(key=lambda p: p["avg_raw_score"], reverse=True)
-
-        lines.append(f"**{game.upper()}**")
+    for player in history:
         lines.append(
-            "```"
-            "\n"
-            f"{'Player':<15} {'Games':>5} {'Wins':>5} {'Average':>10} "
-            f"{'Best':>7} {'Lowest':>7}"
+            f"{player['username']:<{name_width}} "
+            f"{player['games_played']:>5} "
+            f"{player['wins']:>5} "
+            f"{player['avg_raw_score']:>10,.2f} "
+            f"{player['max_raw_score']:>7,} "
+            f"{player['min_raw_score']:>7,}"
         )
 
-        for player in players:
-            lines.append(
-                f"{player['username']:<15} "
-                f"{player['games_played']:>5} "
-                f"{player['wins']:>5} "
-                f"{player['avg_raw_score']:>10,.2f} "
-                f"{player['max_raw_score']:>7,} "
-                f"{player['min_raw_score']:>7,}"
-            )
-
-        lines.append("```")
-        lines.append("")
+    lines.append("```")
 
     return "\n".join(lines)
 
@@ -399,7 +393,7 @@ async def handle_stats_command(message):
     parts = message.content.strip().split()
 
     # Validate argument count
-    if not parts or (len(parts) > 2) or parts[0].lower() not in ["!stats", "!help"]:
+    if not parts or (len(parts) > 3) or parts[0].lower() not in ["!stats", "!help"]:
         await message.reply(
             "Unknown command. Use `!help` for usage information.",
             mention_author=False,
@@ -407,44 +401,66 @@ async def handle_stats_command(message):
         return
 
     # Return help message
-    if parts[0].lower().startswith("!help"):
+    if parts[0].lower() == "!help":
         await message.reply(
-            "Usage: `!stats` for all time or `!stats X` for past X number of days (e.g. `!stats 30`).",
+            "**Stats command usage**\n"
+            "`!stats <game>` - All-time statistics\n"
+            "`!stats <game> <days>` - Statistics for the past X days\n\n"
+            "**Available games:**\n" + ", ".join(f"`{game}`" for game in PASTA_DATA),
             mention_author=False,
         )
         return
 
-    # Parse optional days argument
-    try:
-        days = int(parts[1]) if len(parts) == 2 else 0
-    except ValueError:
+    # Ensure a game is specified
+    if len(parts) < 2:
         await message.reply(
-            "Invalid number of days. Try `!stats` for all time or `!stats 30` for past 30 days.",
+            "Please specify a game. Use `!help` for available games.",
             mention_author=False,
         )
         return
 
-    if len(parts) == 2 and days <= 0:
+    # Optional days argument
+    days = None
+
+    if len(parts) == 3:
+        if not parts[2].isdigit() or int(parts[2]) <= 0:
+            await message.reply(
+                "Invalid number of days. Please provide a positive integer.",
+                mention_author=False,
+            )
+            return
+
+        days = int(parts[2])
+
+    elif len(parts) != 2:
         await message.reply(
-            "Please provide a positive number of days.",
+            "Usage: `!stats <game>` or `!stats <game> <days>`.",
             mention_author=False,
         )
         return
 
-    all_time = len(parts) == 1
+    # Match game name against the JSON dictionary keys.
+    game = parts[1].casefold()
 
-    # Retrieve historical statistics
+    if game not in PASTA_DATA:
+        await message.reply(
+            f"Unknown game: `{game}`\n"
+            f"Available games: " + ", ".join(f"`{name}`" for name in PASTA_DATA),
+            mention_author=False,
+        )
+        return
+
+    # Retrieve statistics.
     stats = get_history_stats(
+        game=game,
         days=days,
-        all_time=all_time,
     )
 
-    # Construct response
     reply = build_history_message(
         stats,
-        days=None if all_time else days,
+        game=game,
+        days=days,
     )
-
     # Discord's message limit is 2000 characters
     if len(reply) > 2000:
         await message.reply(
