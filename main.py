@@ -566,10 +566,9 @@ class Client(discord.Client):
         if message.channel.id != chat_id:
             return
 
-        # Handle stats command
-        s = message.content.strip().lower().startswith("!stats")
-        h = message.content.strip().lower().startswith("!help")
-        if s or h:
+        # Handle commands
+        command = message.content.strip().lower().startswith("!")
+        if command:
             await handle_stats_command(message)
             return
 
