@@ -21,7 +21,7 @@
     "score_max": 700,
     "score_direction": "higher"
   },
-  "size it up": {
+  "sizeitup": {
     "trigger": "Size It Up",
     "score_index": "/",
     "score_index_location": "after",
