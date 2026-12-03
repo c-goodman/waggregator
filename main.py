@@ -561,7 +561,7 @@ async def handle_game_entry(message):
         f"{remaining_message}"
     )
 
-    await message.reply(reply, mention_author=False)
+    await message.reply(reply, mention_author=False, suppress_embeds=True)
 
 
 # ---------- Discord bot ----------
