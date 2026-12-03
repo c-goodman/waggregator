@@ -521,13 +521,27 @@ async def handle_game_entry(message):
     daily = stats["daily"]
     overall = stats["overall"]
 
-    game_lines = [
-        f"- **{row['game']}**: "
-        f"{row['games_played']} games, "
-        f"total {row['total_score']:.2f}, "
-        f"avg {row['average_score']:.2f}%"
-        for row in stats["by_game"]
+    # Identify games already played today.
+    played_games = {row["game"] for row in stats["by_game"]}
+
+    # Identify remaining games using pasta.json keys.
+    remaining_games = [
+        game_key for game_key in PASTA_DATA if game_key not in played_games
     ]
+
+    # Build clickable game links where URLs are available.
+    remaining_message = (
+        ", ".join(
+            (
+                f"[{game_key}]({PASTA_DATA[game_key]['url']})"
+                if PASTA_DATA[game_key].get("url")
+                else game_key
+            )
+            for game_key in remaining_games
+        )
+        if remaining_games
+        else "All games completed!"
+    )
 
     reply = (
         f"📊 **Score update for {message.author.display_name}**\n"
@@ -543,7 +557,8 @@ async def handle_game_entry(message):
         f"Games played: **{overall['games_played']}**\n"
         f"Normalized total: **{overall['total_score']:.2f}**\n"
         f"Normalized average: **{overall['average_score']:.2f}%**\n\n"
-        f"**Today's games**\n" + ("\n".join(game_lines) or "No games yet.")
+        f"**Remaining games**\n"
+        f"{remaining_message}"
     )
 
     await message.reply(reply, mention_author=False)

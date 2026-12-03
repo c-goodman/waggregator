@@ -1,6 +1,7 @@
 {
   "timeguesser": {
     "trigger": "TimeGuessr",
+    "url": "https://www.timeguessr.com",
     "score_index": "/",
     "score_index_location": "after",
     "score_max_width": 6,
@@ -9,6 +10,7 @@
   },
   "maptap": {
     "trigger": "www.maptap.gg",
+    "url": "https://www.maptap.gg",
     "score_index": "Final score: ",
     "score_index_location": "before",
     "score_max_width": 4,
@@ -17,12 +19,14 @@
   },
   "krillion": {
     "trigger": "Krillion",
+    "url": "https://krillion.io",
     "score_regex": "(?m)^\\s*(\\d+)\\s*$",
     "score_max": 700,
     "score_direction": "higher"
   },
   "sizeitup": {
     "trigger": "Size It Up",
+    "url": "https://magnitudle.com/size-it-up",
     "score_index": "/",
     "score_index_location": "after",
     "score_max_width": 3,
@@ -31,6 +35,7 @@
   },
   "scrandle": {
     "trigger": "scrandle.com",
+    "url": "https://scrandle.com",
     "score_index": "/",
     "score_index_location": "after",
     "score_max_width": 2,
@@ -39,6 +44,7 @@
   },
   "satle": {
     "trigger": "satle.ca",
+    "url": "https://satle.ca",
     "score_index": "/",
     "score_index_location": "after",
     "score_max_width": 1,
@@ -47,12 +53,14 @@
   },
   "geoguessr": {
     "trigger": "GeoGuessr Daily",
+    "url": "https://www.geoguessr.com/daily-challenges",
     "score_regex": "·\\s*[\\d/]+\\s*·\\s*(\\d{1,5}(?:,\\d{3})?)",
     "score_max": 25000,
     "score_direction": "higher"
   },
   "atless": {
     "trigger": "Atless",
+    "url": "https://trivia-gauntlet.com/atless",
     "score_index": " / ",
     "score_index_location": "after",
     "score_max_width": 6,
@@ -61,12 +69,14 @@
   },
   "noillirk": {
     "trigger": "Noillirk",
+    "url": "https://playdaily.org/noillirk",
     "score_regex": "No\\.\\s*\\d+\\s*·\\s*([\\d,]+)m",
     "score_max": 14000,
     "score_direction": "higher"
   },
   "geogauntlet": {
     "trigger": "GeoGauntlet",
+    "url": "https://trivia-gauntlet.com/geogauntlet",
     "score_regex": "(\\d+)(?=\\.\\d+\\s*/\\s*1000)",
     "score_max": 1000,
     "score_direction": "higher"
